@@ -12,7 +12,9 @@
     color: #f0f4f8; min-height: 100vh; line-height: 1.6;
     -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
   }
-  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; position: relative; z-index: 1; }
+  /* ---- 七彩粒子层：位于背景渐变之上、主体内容之下 ---- */
+  #particles { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
   header { text-align: center; padding: 40px 0 24px; }
   header h1 { font-size: 2.6rem; letter-spacing: 2px; }
   header h1 .dot { color: #ffd93b; }
@@ -29,9 +31,9 @@
     border-left: 4px solid #ffd93b;
   }
   .card {
-    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 8px 28px rgba(0,0,0,.22);
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.14);
+    backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 8px 28px rgba(0,0,0,.22);
     border-radius: 16px; padding: 22px; margin-bottom: 16px;
     transition: border-color .2s ease, background .2s ease;
   }
@@ -198,6 +200,7 @@
 </style>
 </head>
 <body>
+<canvas id="particles" aria-hidden="true"></canvas>
 <div class="wrap">
 
   <header>
@@ -989,6 +992,81 @@
   }).catch(function () {
     fallback('地图数据加载失败，请检查网络后刷新。');
   });
+})();
+/* ---- 七彩粒子：细微粒，手指/鼠标位置吸引（参考 Color Particles） ---- */
+(function () {
+  var canvas = document.getElementById('particles');
+  if (!canvas || !canvas.getContext) return;
+  var ctx = canvas.getContext('2d');
+  var COLORS = ['#ff5d5d', '#ff9f43', '#ffd93b', '#3ddc84', '#38bdf8', '#818cf8', '#e879f9'];
+  var W = 0, H = 0, DPR = 1, parts = [], raf = null;
+  var pointer = { x: -9999, y: -9999, active: false };
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var n = Math.max(50, Math.min(140, Math.floor(W * H / 12000)));
+    while (parts.length < n) parts.push(newPart(true));
+    parts.length = n;
+    if (reduced) step(); /* 重设画布会清空画面，减弱动效时重画一帧静态粒子 */
+  }
+  function newPart(anywhere) {
+    return {
+      x: Math.random() * W, y: anywhere ? Math.random() * H : (Math.random() < .5 ? -4 : H + 4),
+      vx: (Math.random() - .5) * .4, vy: (Math.random() - .5) * .4,
+      r: .8 + Math.random() * 1.6,
+      c: COLORS[(Math.random() * COLORS.length) | 0],
+      a: .45 + Math.random() * .45,
+      tw: Math.random() * Math.PI * 2, tws: .01 + Math.random() * .02
+    };
+  }
+  function step() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (pointer.active) {
+        var dx = pointer.x - p.x, dy = pointer.y - p.y, d2 = dx * dx + dy * dy, R = 150;
+        if (d2 < R * R && d2 > 1) {
+          var d = Math.sqrt(d2), f = (1 - d / R) * .06;
+          p.vx += dx / d * f; p.vy += dy / d * f;
+        }
+      }
+      p.vx += (Math.random() - .5) * .02; p.vy += (Math.random() - .5) * .02;
+      var sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy), max = .55;
+      if (sp > max) { p.vx *= max / sp; p.vy *= max / sp; }
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < -6) p.x = W + 6; else if (p.x > W + 6) p.x = -6;
+      if (p.y < -6) p.y = H + 6; else if (p.y > H + 6) p.y = -6;
+      p.tw += p.tws;
+      ctx.globalAlpha = p.a * (.7 + .3 * Math.sin(p.tw));
+      ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (!reduced) raf = requestAnimationFrame(step);
+  }
+  function setPointer(e) {
+    var t = e.touches ? e.touches[0] : e;
+    pointer.x = t.clientX; pointer.y = t.clientY; pointer.active = true;
+  }
+  function clearPointer() { pointer.active = false; pointer.x = -9999; pointer.y = -9999; }
+  window.addEventListener('pointermove', setPointer, { passive: true });
+  window.addEventListener('pointerdown', setPointer, { passive: true });
+  window.addEventListener('pointerup', clearPointer, { passive: true });
+  window.addEventListener('pointercancel', clearPointer, { passive: true });
+  window.addEventListener('pointerleave', clearPointer, { passive: true });
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = null; }
+    else if (!raf && !reduced) raf = requestAnimationFrame(step);
+  });
+  resize();
+  step(); /* 减弱动效时只画一帧静态粒子 */
 })();
 </script>
 </body>
