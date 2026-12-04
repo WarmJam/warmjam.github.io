@@ -1000,7 +1000,7 @@
   var ctx = canvas.getContext('2d');
   var COLORS = ['#ff5d5d', '#ff9f43', '#ffd93b', '#3ddc84', '#38bdf8', '#818cf8', '#e879f9'];
   var W = 0, H = 0, DPR = 1, parts = [], raf = null;
-  var pointer = { x: -9999, y: -9999, active: false };
+  var pointer = { x: -9999, y: -9999, active: false, held: false, life: 0 };
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function resize() {
@@ -1009,7 +1009,7 @@
     canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    var n = Math.max(50, Math.min(140, Math.floor(W * H / 12000)));
+    var n = Math.max(110, Math.min(220, Math.floor(W * H / 4000)));
     while (parts.length < n) parts.push(newPart(true));
     parts.length = n;
     if (reduced) step(); /* 重设画布会清空画面，减弱动效时重画一帧静态粒子 */
@@ -1018,7 +1018,7 @@
     return {
       x: Math.random() * W, y: anywhere ? Math.random() * H : (Math.random() < .5 ? -4 : H + 4),
       vx: (Math.random() - .5) * .4, vy: (Math.random() - .5) * .4,
-      r: .8 + Math.random() * 1.6,
+      r: 1 + Math.random() * 2,
       c: COLORS[(Math.random() * COLORS.length) | 0],
       a: .45 + Math.random() * .45,
       tw: Math.random() * Math.PI * 2, tws: .01 + Math.random() * .02
@@ -1032,7 +1032,7 @@
       if (pointer.active) {
         var dx = pointer.x - p.x, dy = pointer.y - p.y, d2 = dx * dx + dy * dy, R = 150;
         if (d2 < R * R && d2 > 1) {
-          var d = Math.sqrt(d2), f = (1 - d / R) * .06;
+          var d = Math.sqrt(d2), f = (1 - d / R) * .06 * pointer.life;
           p.vx += dx / d * f; p.vy += dy / d * f;
         }
       }
@@ -1048,18 +1048,27 @@
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
+    if (!pointer.held) { /* 松手/移开后吸力慢慢衰减，不立刻消失 */
+      pointer.life *= .95;
+      if (pointer.life < .03) { pointer.active = false; pointer.x = -9999; pointer.y = -9999; }
+    }
     if (!reduced) raf = requestAnimationFrame(step);
   }
   function setPointer(e) {
     var t = e.touches ? e.touches[0] : e;
-    pointer.x = t.clientX; pointer.y = t.clientY; pointer.active = true;
+    pointer.x = t.clientX; pointer.y = t.clientY; pointer.active = true; pointer.held = true; pointer.life = 1;
   }
-  function clearPointer() { pointer.active = false; pointer.x = -9999; pointer.y = -9999; }
+  function releasePointer() { pointer.held = false; } /* 只松开按住，吸力由 step() 里慢慢衰减 */
   window.addEventListener('pointermove', setPointer, { passive: true });
   window.addEventListener('pointerdown', setPointer, { passive: true });
-  window.addEventListener('pointerup', clearPointer, { passive: true });
-  window.addEventListener('pointercancel', clearPointer, { passive: true });
-  window.addEventListener('pointerleave', clearPointer, { passive: true });
+  window.addEventListener('pointerup', releasePointer, { passive: true });
+  window.addEventListener('pointercancel', releasePointer, { passive: true });
+  window.addEventListener('pointerleave', releasePointer, { passive: true });
+  /* 手机端补充 touch 事件：手指一拖页面就滚动，滚动会抢走 pointer 事件，touch 能多跟一段 */
+  window.addEventListener('touchstart', setPointer, { passive: true });
+  window.addEventListener('touchmove', setPointer, { passive: true });
+  window.addEventListener('touchend', releasePointer, { passive: true });
+  window.addEventListener('touchcancel', releasePointer, { passive: true });
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = null; }
