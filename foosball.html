@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>⚽ 桌上足球 · WarmJam 的小游戏</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+    color: #f0f4f8; min-height: 100vh;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 14px 64px; }
+  header { text-align: center; padding: 8px 0 14px; }
+  header h1 { font-size: 1.8rem; }
+  header a { color: #7d97a9; font-size: .85rem; text-decoration: none; }
+  header a:hover { color: #ffd93b; }
+  .card {
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 14px; padding: 16px; margin-bottom: 14px;
+  }
+  .hud {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    margin-bottom: 10px; font-size: 1rem; color: #cfe3ef; flex-wrap: wrap;
+  }
+  .hud .score { font-size: 1.5rem; font-weight: 800; letter-spacing: 2px; }
+  .hud .score .red { color: #ff6b6b; }
+  .hud .score .blue { color: #5aa9ff; }
+  .hud .msg { color: #ffd93b; font-size: .95rem; min-height: 1.2em; }
+  canvas#cv {
+    display: block; width: 100%; aspect-ratio: 5 / 3; margin: 0 auto;
+    background: #2e7d46; border-radius: 12px; border: 6px solid #23282e;
+    box-shadow: 0 10px 30px rgba(0,0,0,.4);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .btn {
+    display: inline-block; border: none; cursor: pointer; text-decoration: none;
+    color: #0f2027; font-weight: 700; background: #ffd93b;
+    padding: 11px 26px; border-radius: 10px; font-size: 1rem; font-family: inherit;
+    transition: transform .15s;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:active { transform: scale(.97); }
+  .btn.ghost { background: transparent; color: #ffd93b; border: 1.5px solid #ffd93b; font-weight: 500; }
+  .kickrow { display: flex; justify-content: space-between; margin-top: 12px; gap: 10px; }
+  .kickbtn {
+    flex: 1; max-width: 220px; padding: 16px 0; border-radius: 12px; font-size: 1.05rem;
+    font-weight: 800; border: 1px solid rgba(255,255,255,.25); cursor: pointer;
+    color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; font-family: inherit;
+  }
+  .kickbtn.red { background: rgba(214,48,49,.55); }
+  .kickbtn.blue { background: rgba(38,110,214,.55); }
+  .kickbtn:active { filter: brightness(1.5); }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 20px; }
+  .settings h3 { font-size: .95rem; color: #ffd93b; margin-bottom: 8px; }
+  .settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .9rem; color: #cfe3ef; margin: 6px 0; }
+  select {
+    background: rgba(255,255,255,.1); color: #f0f4f8; border: 1px solid rgba(255,255,255,.25);
+    border-radius: 8px; padding: 5px 8px; font-size: .9rem; font-family: inherit;
+  }
+  select option { color: #0f2027; }
+  .help { color: #b9cddb; font-size: .92rem; line-height: 1.8; }
+  .help b { color: #ffd93b; }
+  details.card summary { cursor: pointer; color: #ffd93b; font-weight: 700; }
+  details.card pre {
+    margin-top: 10px; overflow-x: auto; font-size: .8rem; line-height: 1.6;
+    background: rgba(0,0,0,.35); border-radius: 10px; padding: 12px; color: #d7e6f2;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .hint { color: #9bb4c5; font-size: .85rem; text-align: center; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>⚽ 桌上足球</h1>
+    <a href="index.html">← 回主页</a>
+  </header>
+
+  <div class="card">
+    <div class="hud">
+      <span>🔴 红队 <span id="labelLeft">你</span></span>
+      <span class="score"><span class="red" id="scoreLeft">0</span> : <span class="blue" id="scoreRight">0</span></span>
+      <span><span id="labelRight">电脑</span> 🔵 蓝队</span>
+    </div>
+    <div class="hud" style="justify-content:center;margin-bottom:8px">
+      <span class="msg" id="msg">选好设置，点「开始比赛」</span>
+    </div>
+    <canvas id="cv" width="1000" height="600"></canvas>
+    <div class="kickrow">
+      <button class="kickbtn red" id="kickLeft">🔴 红队踢球</button>
+      <button class="kickbtn blue" id="kickRight">🔵 蓝队踢球</button>
+    </div>
+    <div class="btns">
+      <button class="btn" id="btnStart">开始比赛</button>
+      <button class="btn ghost" id="btnPause">暂停</button>
+      <button class="btn ghost" id="btnServe">重新发球</button>
+      <button class="btn ghost" id="btnReset">重开一局</button>
+    </div>
+    <p class="hint">手机横屏体验最佳。在球场上上下拖动移动球杆，点踢球按钮（或轻点球场）踢球。</p>
+  </div>
+
+  <div class="card">
+    <div class="settings">
+      <div>
+        <h3>比赛设置</h3>
+        <label>模式
+          <select id="selMode">
+            <option value="ai" selected>人机对战</option>
+            <option value="pvp">双人对战（同设备）</option>
+            <option value="demo">电脑演示（AI vs AI）</option>
+          </select>
+        </label>
+        <label>电脑难度
+          <select id="selDiff">
+            <option value="easy">简单</option>
+            <option value="normal" selected>普通</option>
+            <option value="hard">困难</option>
+          </select>
+        </label>
+        <label>获胜分数
+          <select id="selTarget">
+            <option value="5" selected>先到 5 分</option>
+            <option value="10">先到 10 分</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <h3>🔴 红队阵型</h3>
+        <label>后卫人数
+          <select id="selLDef"><option>2</option><option>3</option><option>4</option></select>
+        </label>
+        <label>中锋人数
+          <select id="selLMid"><option>3</option><option>4</option><option selected>5</option></select>
+        </label>
+        <label>前锋人数
+          <select id="selLFwd"><option>2</option><option selected>3</option><option>4</option></select>
+        </label>
+      </div>
+      <div>
+        <h3>🔵 蓝队阵型</h3>
+        <label>后卫人数
+          <select id="selRDef"><option>2</option><option>3</option><option>4</option></select>
+        </label>
+        <label>中锋人数
+          <select id="selRMid"><option>3</option><option>4</option><option selected>5</option></select>
+        </label>
+        <label>前锋人数
+          <select id="selRFwd"><option>2</option><option selected>3</option><option>4</option></select>
+        </label>
+      </div>
+    </div>
+    <p class="hint">门将杆固定 1 人。改阵型后点「重开一局」生效（比赛进行中改也会立即重排球杆）。</p>
+  </div>
+
+  <div class="card help">
+    <h3 style="color:#ffd93b;margin-bottom:8px">怎么玩</h3>
+    <p>你的所有球杆联动：<b>上下移动</b>控制整队小人上下滑动，<b>踢球</b>时小人向前摆腿，把球抽向对方球门。先到目标分获胜，进球后中场重新发球。</p>
+    <p><b>电脑键盘：</b>红队 <b>W / S</b> 移动、<b>D</b> 踢球；蓝队（双人模式）<b>↑ / ↓</b> 移动、<b>←</b> 踢球。人机模式下红队也可以用 ↑↓ + 空格。</p>
+    <p><b>鼠标：</b>在球场上移动鼠标控制红队球杆，点一下踢球。</p>
+    <p><b>触摸：</b>手指在球场上上下拖动移杆，轻点一下踢球；双人模式下左半边控制红队、右半边控制蓝队，两人可同时拖。也可以按球场下方的踢球按钮。</p>
+    <p><b>小技巧：</b>小人脚边停球后再踢更准；移动中踢球会带上侧向速度，能打出斜线球。球卡住不动会自动弹回中场。</p>
+  </div>
+
+  <details class="card">
+    <summary>🤖 AI 编程接口（window.FoosballAPI）</summary>
+    <p class="help" style="margin-top:10px">打开浏览器控制台，或在自己的脚本里调用下面的接口，就能写程序接管一侧球队打比赛。坐标系为球场逻辑坐标：宽 1000 × 高 600，左上角为原点，红队守左门向右攻，蓝队守右门向左攻。</p>
+    <pre>// 查看状态：球、比分、每根杆的位置（offset 为杆的上下偏移，单位 px）
+const s = FoosballAPI.getState();
+// s.ball {x,y,vx,vy}  s.score {left,right}  s.phase  s.targetScore
+// s.rods.left / s.rods.right：[{index, role, x, offset, men:[y,...]}, ...]
+// role: 'gk' 门将 / 'def' 后卫 / 'mid' 中锋 / 'fwd' 前锋
+
+// 控制一根杆：position 为 -1~1（-1 最上，1 最下），kick=true 时顺带踢一脚
+FoosballAPI.setRod('right', 2, 0.3, true);   // 蓝队中锋杆移到偏下并踢球
+FoosballAPI.setRod('left', 'fwd', -0.5);     // 也可以用 role 名代替序号
+FoosballAPI.kick('right');                   // 整队一起踢
+FoosballAPI.moveRod('left', 1, 40);          // 后卫杆下移 40px
+
+// 注册控制器：每个物理步（120Hz）调用一次，返回指令数组
+FoosballAPI.registerController('right', (state) =&gt; {
+  const rod = state.rods.right[2];
+  const pos = (state.ball.y - 300) / 200;    // 追着球跑
+  return [{ rod: 2, position: Math.max(-1, Math.min(1, pos)),
+            kick: Math.abs(state.ball.x - rod.x) &lt; 60 }];
+});
+
+// 事件与比赛控制
+FoosballAPI.onGoal((e) =&gt; console.log('进球方', e.scorer, e.score));
+FoosballAPI.start(); FoosballAPI.pause(); FoosballAPI.resume();
+FoosballAPI.reset();                          // 重开一局
+FoosballAPI.setDifficulty('hard');            // easy / normal / hard
+FoosballAPI.setFormation('left', {def:3, mid:4, fwd:3});</pre>
+    <p class="help" style="margin-top:10px"><b>URL 参数：</b><b>?ai=right</b>（或 ?ai=1）把蓝队交给外部脚本（内置电脑不再控制它，等你的 registerController / setRod 指令）；<b>?ai=left</b> 交红队；<b>?ai=both</b> 两边都交脚本；<b>?ai=demo</b> 内置 AI 左右互打演示。外部脚本接管时，键盘/触摸对该侧失效。</p>
+  </details>
+</div>
+
+<script>
+'use strict';
+/* ================= 桌上足球 Foosball =================
+   逻辑坐标：球场 1000 x 600。红队(left)守左门向右攻，蓝队(right)守右门向左攻。
+   每队 4 根杆：gk 门将(固定1人) / def 后卫 / mid 中锋 / fwd 前锋，人数可调。
+   8 根杆按真实桌上足球顺序交错排列。 */
+var W = 1000, H = 600;
+var GOAL_HALF = 92;          // 球门半高
+var BALL_R = 13;
+var MAN_R = 15;              // 小人碰撞半径
+var KICK_REACH = 76;         // 踢球够得着的横向距离
+var ROD_X = {                // 各杆 x 坐标（左右镜像）
+  left:  { gk: 62,  def: 168, mid: 438, fwd: 712 },
+  right: { gk: W - 62, def: W - 168, mid: W - 438, fwd: W - 712 }
+};
+var ROLES = ['gk', 'def', 'mid', 'fwd'];
+var DIFFS = {
+  easy:   { speed: 360, react: 0.22, err: 46, kickPower: 700, kickCd: 0.5, predict: 0.0 },
+  normal: { speed: 580, react: 0.11, err: 22, kickPower: 860, kickCd: 0.34, predict: 0.55 },
+  hard:   { speed: 820, react: 0.05, err: 13, kickPower: 1020, kickCd: 0.22, predict: 1.0 }
+};
+
+var canvas = document.getElementById('cv');
+var ctx = canvas.getContext('2d');
+
+var state = {
+  phase: 'menu',             // menu | playing | paused | goal | over
+  mode: 'ai',                // ai | pvp | demo
+  difficulty: 'normal',
+  targetScore: 5,
+  score: { left: 0, right: 0 },
+  ball: { x: W / 2, y: H / 2, vx: 0, vy: 0 },
+  rods: { left: [], right: [] },
+  formation: {
+    left:  { def: 2, mid: 5, fwd: 3 },
+    right: { def: 2, mid: 5, fwd: 3 }
+  },
+  control: { left: 'human', right: 'cpu' },  // human | cpu | script
+  goalTimer: 0,
+  deadTimer: 0,
+  winner: null
+};
+var controllers = { left: null, right: null };
+var goalCallbacks = [];
+
+/* ---------- 球杆构建 ---------- */
+function menPositions(count) {
+  // 小人在杆上的基准 y（offset=0 时），均匀分布
+  var ys = [], i;
+  if (count === 1) return [H / 2];
+  var margin = H * 0.14;
+  for (i = 0; i < count; i++) ys.push(margin + (H - margin * 2) * i / (count - 1));
+  return ys;
+}
+function buildRods(side) {
+  var f = state.formation[side];
+  var counts = { gk: 1, def: f.def, mid: f.mid, fwd: f.fwd };
+  return ROLES.map(function (role, idx) {
+    var base = menPositions(counts[role]);
+    var lo = 26 - base[0];                       // offset 下限（小人不越上边线）
+    var hi = (H - 26) - base[base.length - 1];   // offset 上限
+    return {
+      side: side, index: idx, role: role, x: ROD_X[side][role],
+      base: base, offset: 0, vel: 0, lo: lo, hi: hi,
+      swing: 0, swingT: 0, kickCd: 0, target: null
+    };
+  });
+}
+function rebuildAllRods() {
+  state.rods.left = buildRods('left');
+  state.rods.right = buildRods('right');
+}
+function clampRod(rod) {
+  if (rod.offset < rod.lo) rod.offset = rod.lo;
+  if (rod.offset > rod.hi) rod.offset = rod.hi;
+}
+function rodMenY(rod) {
+  return rod.base.map(function (y) { return y + rod.offset; });
+}
+
+/* ---------- 发球 / 进球 / 胜负 ---------- */
+function serve(toward) {
+  state.ball.x = W / 2; state.ball.y = H / 2;
+  var ang = (Math.random() * 0.7 - 0.35);
+  var dir = toward === 'left' ? -1 : 1;
+  var sp = 400;
+  state.ball.vx = Math.cos(ang) * sp * dir;
+  state.ball.vy = Math.sin(ang) * sp;
+  state.deadTimer = 0;
+}
+function setMsg(t) { document.getElementById('msg').textContent = t; }
+function updateScore() {
+  document.getElementById('scoreLeft').textContent = state.score.left;
+  document.getElementById('scoreRight').textContent = state.score.right;
+}
+function onGoal(scorer) {
+  state.score[scorer]++;
+  updateScore();
+  var evt = { scorer: scorer, score: { left: state.score.left, right: state.score.right } };
+  goalCallbacks.slice().forEach(function (cb) { try { cb(evt); } catch (e) {} });
+  if (state.score[scorer] >= state.targetScore) {
+    state.phase = 'over';
+    state.winner = scorer;
+    setMsg((scorer === 'left' ? '🔴 红队' : '🔵 蓝队') + ' 获胜！点「重开一局」再来');
+    document.getElementById('btnStart').textContent = '再来一局';
+  } else {
+    state.phase = 'goal';
+    state.goalTimer = 1.1;
+    setMsg((scorer === 'left' ? '🔴 红队' : '🔵 蓝队') + ' 进球！');
+    state.ball.vx = 0; state.ball.vy = 0;
+  }
+}
+
+/* ---------- 踢球 ---------- */
+function kickRod(rod, power) {
+  if (rod.kickCd > 0) return;
+  rod.kickCd = 0.28;
+  rod.swingT = 1;               // 摆腿动画计时
+  var dir = rod.side === 'left' ? 1 : -1;
+  var b = state.ball;
+  var dx = (b.x - rod.x) * dir; // 球在小人前方为正
+  if (dx < -34 || dx > KICK_REACH) return;
+  var men = rodMenY(rod), i, best = null, bestDy = 1e9;
+  for (i = 0; i < men.length; i++) {
+    var dy = b.y - men[i];
+    if (Math.abs(dy) < Math.abs(bestDy)) { bestDy = dy; best = men[i]; }
+  }
+  if (best === null || Math.abs(bestDy) > MAN_R + BALL_R + 20) return;
+  var p = power || 900;
+  b.vx = dir * p * (0.82 + Math.random() * 0.3);
+  b.vy = bestDy * 7.5 + rod.vel * 0.55;   // 击球点偏移 + 杆的横移速度决定斜线
+  var sp = Math.hypot(b.vx, b.vy), MAX = 1250;
+  if (sp > MAX) { b.vx *= MAX / sp; b.vy *= MAX / sp; }
+  state.deadTimer = 0;
+}
+function kickSide(side, power) {
+  state.rods[side].forEach(function (rod) { kickRod(rod, power); });
+}
+
+/* ---------- 内置电脑 AI ---------- */
+var aiState = { left: { t: 0, target: 0 }, right: { t: 0, target: 0 } };
+function cpuThink(side, dt) {
+  var d = DIFFS[state.difficulty];
+  var ai = aiState[side];
+  ai.t -= dt;
+  var b = state.ball;
+  var dir = side === 'left' ? 1 : -1;
+  if (ai.t <= 0) {
+    ai.t = d.react;
+    // 预判球到达本队防线时的 y（带难度误差）
+    var threatX = side === 'left' ? 200 : W - 200;
+    var tHit = 0;
+    if ((side === 'left' && b.vx < -30) || (side === 'right' && b.vx > 30)) {
+      tHit = Math.abs((threatX - b.x) / b.vx);
+    }
+    var py = b.y + b.vy * tHit * d.predict;
+    // 墙面反弹折叠
+    var span = H - BALL_R * 2;
+    py = ((py - BALL_R) % (span * 2) + span * 2) % (span * 2);
+    if (py > span) py = span * 2 - py;
+    py += BALL_R;
+    var ballNear = side === 'left' ? b.x < W * 0.72 : b.x > W * 0.28;
+    var wantY = ballNear ? py : H / 2 + (b.y - H / 2) * 0.35;
+    ai.target = (wantY - H / 2) + (Math.random() * 2 - 1) * d.err;
+  }
+  // 整队杆朝目标偏移移动（各杆按自身行程 clamp）
+  var stagger = { gk: 1.0, def: 0.92, mid: 0.78, fwd: 0.62 };
+  state.rods[side].forEach(function (rod) {
+    var goal = Math.max(rod.lo, Math.min(rod.hi, ai.target * stagger[rod.role]));
+    var diff = goal - rod.offset;
+    var step = Math.max(-d.speed * dt, Math.min(d.speed * dt, diff));
+    rod.vel = dt > 0 ? step / dt : 0;
+    rod.offset += step;
+    clampRod(rod);
+    // 球在脚边前方就踢
+    var dx = (b.x - rod.x) * dir;
+    if (dx > -30 && dx < KICK_REACH - 6 && rod.kickCd <= 0) {
+      var men = rodMenY(rod);
+      for (var i = 0; i < men.length; i++) {
+        if (Math.abs(b.y - men[i]) < MAN_R + BALL_R + 16) {
+          if (Math.random() < 0.9) kickRod(rod, d.kickPower);
+          rod.kickCd = Math.max(rod.kickCd, d.kickCd);
+          break;
+        }
+      }
+    }
+  });
+}
+
+/* ---------- 输入：键盘 / 鼠标 / 触摸 ---------- */
+var keys = {};
+var pointerTarget = { left: null, right: null };  // 指针给出的目标偏移
+document.addEventListener('keydown', function (e) {
+  var k = e.key.toLowerCase();
+  keys[k] = true;
+  if (['arrowup', 'arrowdown', 'arrowleft', ' '].indexOf(k) >= 0) e.preventDefault();
+  if (state.phase !== 'playing') return;
+  if (state.control.left === 'human' && (k === 'd' || (state.mode === 'ai' && k === ' '))) kickSide('left');
+  if (state.control.right === 'human' && k === 'arrowleft') kickSide('right');
+});
+document.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+
+function canvasPos(e) {
+  var r = canvas.getBoundingClientRect();
+  var t = e.touches ? e.touches[0] : e;
+  return { x: (t.clientX - r.left) / r.width * W, y: (t.clientY - r.top) / r.height * H };
+}
+var touches = {};  // identifier -> {side, startY, startT, moved}
+canvas.addEventListener('mousemove', function (e) {
+  if (state.control.left !== 'human') return;
+  var p = canvasPos(e);
+  pointerTarget.left = p.y - H / 2;
+});
+canvas.addEventListener('mousedown', function (e) {
+  if (state.phase === 'playing' && state.control.left === 'human') kickSide('left');
+});
+canvas.addEventListener('touchstart', function (e) {
+  e.preventDefault();
+  for (var i = 0; i < e.changedTouches.length; i++) {
+    var t = e.changedTouches[i];
+    var r = canvas.getBoundingClientRect();
+    var x = (t.clientX - r.left) / r.width * W;
+    var y = (t.clientY - r.top) / r.height * H;
+    var side = state.mode === 'pvp' ? (x < W / 2 ? 'left' : 'right') : 'left';
+    if (state.control[side] !== 'human') continue;
+    touches[t.identifier] = { side: side, startY: y, startT: performance.now(), moved: 0 };
+    pointerTarget[side] = y - H / 2;
+  }
+}, { passive: false });
+canvas.addEventListener('touchmove', function (e) {
+  e.preventDefault();
+  for (var i = 0; i < e.changedTouches.length; i++) {
+    var t = e.changedTouches[i];
+    var rec = touches[t.identifier];
+    if (!rec) continue;
+    var r = canvas.getBoundingClientRect();
+    var y = (t.clientY - r.top) / r.height * H;
+    rec.moved = Math.max(rec.moved, Math.abs(y - rec.startY));
+    pointerTarget[rec.side] = y - H / 2;
+  }
+}, { passive: false });
+function touchEnd(e) {
+  e.preventDefault();
+  for (var i = 0; i < e.changedTouches.length; i++) {
+    var t = e.changedTouches[i];
+    var rec = touches[t.identifier];
+    if (!rec) continue;
+    // 轻点（短时间、小位移）= 踢球
+    if (state.phase === 'playing' && performance.now() - rec.startT < 260 && rec.moved < 18) {
+      kickSide(rec.side);
+    }
+    delete touches[t.identifier];
+  }
+}
+canvas.addEventListener('touchend', touchEnd, { passive: false });
+canvas.addEventListener('touchcancel', touchEnd, { passive: false });
+
+function bindKickBtn(id, side) {
+  var el = document.getElementById(id);
+  var fire = function (e) {
+    e.preventDefault();
+    if (state.phase === 'playing' && state.control[side] === 'human') kickSide(side);
+  };
+  el.addEventListener('touchstart', fire, { passive: false });
+  el.addEventListener('mousedown', fire);
+}
+bindKickBtn('kickLeft', 'left');
+bindKickBtn('kickRight', 'right');
+
+function humanMove(side, dt) {
+  var SPEED = 780;
+  var dy = 0;
+  if (side === 'left') {
+    if (keys['w'] || (state.mode === 'ai' && keys['arrowup'])) dy -= SPEED * dt;
+    if (keys['s'] || (state.mode === 'ai' && keys['arrowdown'])) dy += SPEED * dt;
+  } else {
+    if (keys['arrowup']) dy -= SPEED * dt;
+    if (keys['arrowdown']) dy += SPEED * dt;
+  }
+  state.rods[side].forEach(function (rod) {
+    var before = rod.offset;
+    if (dy !== 0) {
+      rod.offset += dy;
+      pointerTarget[side] = null;
+    } else if (pointerTarget[side] !== null) {
+      var goal = Math.max(rod.lo, Math.min(rod.hi, pointerTarget[side]));
+      var diff = goal - rod.offset;
+      var step = Math.max(-1400 * dt, Math.min(1400 * dt, diff));
+      rod.offset += step;
+    }
+    clampRod(rod);
+    rod.vel = dt > 0 ? (rod.offset - before) / dt : 0;
+  });
+}
+
+/* ---------- 物理步进 ---------- */
+function stepPhysics(dt) {
+  // 各侧控制
+  ['left', 'right'].forEach(function (side) {
+    var c = state.control[side];
+    if (c === 'human') humanMove(side, dt);
+    else if (c === 'cpu') cpuThink(side, dt);
+    else if (c === 'script' && controllers[side]) {
+      try {
+        var cmds = controllers[side](FoosballAPI.getState()) || [];
+        cmds.forEach(function (cmd) {
+          if (cmd.rod !== undefined && cmd.position !== undefined) {
+            FoosballAPI.setRod(side, cmd.rod, cmd.position, !!cmd.kick);
+          } else if (cmd.kick) kickSide(side);
+        });
+      } catch (e) { /* 脚本出错不拖垮比赛 */ }
+    }
+    state.rods[side].forEach(function (rod) {
+      if (rod.kickCd > 0) rod.kickCd -= dt;
+      if (rod.swingT > 0) rod.swingT = Math.max(0, rod.swingT - dt * 5);
+      rod.swing = Math.sin((1 - rod.swingT) * Math.PI);  // 0→1→0 摆腿曲线
+      if (c === 'script') rod.vel *= 0.8;
+    });
+  });
+
+  if (state.phase === 'goal') {
+    state.goalTimer -= dt;
+    if (state.goalTimer <= 0) {
+      state.phase = 'playing';
+      serve(state.score.left > state.score.right ? 'right' : 'left');
+      setMsg('比赛进行中');
+    }
+    return;
+  }
+  if (state.phase !== 'playing') return;
+
+  var b = state.ball;
+  // 子步进防穿透（球速最高 1250px/s，120Hz 下每步约 10px）
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  var fric = Math.pow(0.52, dt);       // 滚动摩擦
+  b.vx *= fric; b.vy *= fric;
+  if (Math.hypot(b.vx, b.vy) < 14) { b.vx = 0; b.vy = 0; }
+
+  // 上下墙
+  if (b.y < BALL_R) { b.y = BALL_R; b.vy = Math.abs(b.vy) * 0.82; }
+  if (b.y > H - BALL_R) { b.y = H - BALL_R; b.vy = -Math.abs(b.vy) * 0.82; }
+  // 左右墙与球门
+  var inGoalMouth = Math.abs(b.y - H / 2) < GOAL_HALF;
+  if (b.x < BALL_R) {
+    if (inGoalMouth && b.x < -6) { onGoal('right'); return; }
+    if (!inGoalMouth) { b.x = BALL_R; b.vx = Math.abs(b.vx) * 0.82; }
+  }
+  if (b.x > W - BALL_R) {
+    if (inGoalMouth && b.x > W + 6) { onGoal('left'); return; }
+    if (!inGoalMouth) { b.x = W - BALL_R; b.vx = -Math.abs(b.vx) * 0.82; }
+  }
+  // 门柱
+  [[0, H / 2 - GOAL_HALF], [0, H / 2 + GOAL_HALF], [W, H / 2 - GOAL_HALF], [W, H / 2 + GOAL_HALF]]
+    .forEach(function (p) {
+      var dx = b.x - p[0], dy = b.y - p[1], d = Math.hypot(dx, dy), min = BALL_R + 5;
+      if (d > 0 && d < min) {
+        b.x = p[0] + dx / d * min; b.y = p[1] + dy / d * min;
+        var dot = b.vx * dx / d + b.vy * dy / d;
+        if (dot < 0) { b.vx -= 1.82 * dot * dx / d; b.vy -= 1.82 * dot * dy / d; }
+      }
+    });
+  // 小人碰撞（圆-圆弹性 + 杆横移带动）
+  ['left', 'right'].forEach(function (side) {
+    state.rods[side].forEach(function (rod) {
+      if (Math.abs(b.x - rod.x) > MAN_R + BALL_R + 4) return;
+      rodMenY(rod).forEach(function (my) {
+        var dx = b.x - rod.x, dy = b.y - my;
+        var d = Math.hypot(dx, dy), min = MAN_R + BALL_R;
+        if (d > 0 && d < min) {
+          var nx = dx / d, ny = dy / d;
+          b.x = rod.x + nx * min; b.y = my + ny * min;
+          var rvx = 0, rvy = rod.vel;
+          var dot = (b.vx - rvx) * nx + (b.vy - rvy) * ny;
+          if (dot < 0) {
+            b.vx -= 1.86 * dot * nx;
+            b.vy -= 1.86 * dot * ny;
+            b.vy += rod.vel * 0.35;
+          }
+        }
+      });
+    });
+  });
+  // 球速上限，防碰撞叠加把球打飞
+  var spd = Math.hypot(b.vx, b.vy);
+  if (spd > 1320) { b.vx *= 1320 / spd; b.vy *= 1320 / spd; }
+  // 死球处理：球几乎静止一会儿就弹回中场
+  if (Math.hypot(b.vx, b.vy) < 30) {
+    state.deadTimer += dt;
+    if (state.deadTimer > 1.6) {
+      state.deadTimer = 0;
+      b.vx = (b.x < W / 2 ? 1 : -1) * 340;
+      b.vy = (Math.random() * 2 - 1) * 220;
+      setMsg('死球，弹回中场');
+    }
+  } else state.deadTimer = 0;
+}
+
+/* ---------- 渲染 ---------- */
+function fitCanvas() {
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var cssW = canvas.clientWidth || 1000;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssW * 0.6 * dpr);
+}
+window.addEventListener('resize', fitCanvas);
+
+function drawMan(x, y, side, swing) {
+  var dir = side === 'left' ? 1 : -1;
+  var tilt = swing * 0.9 * dir;               // 摆腿倾斜
+  ctx.save();
+  ctx.translate(x, y);
+  // 影子
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(3, 16, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.rotate(tilt * 0.35);
+  // 腿（脚朝进攻方向）
+  ctx.fillStyle = '#f2f2f2';
+  ctx.fillRect(dir > 0 ? 2 : -16, 4, 14, 7);
+  // 身体
+  ctx.fillStyle = side === 'left' ? '#d63031' : '#266ed6';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-11, -14, 22, 24, 6); else ctx.rect(-11, -14, 22, 24);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.fillRect(-11, -3, 22, 5);
+  // 头
+  ctx.fillStyle = '#f4c99b';
+  ctx.beginPath(); ctx.arc(0, -19, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(0, -22, 7, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function render() {
+  var sx = canvas.width / W, sy = canvas.height / H;
+  ctx.setTransform(sx, 0, 0, sy, 0, 0);
+  // 草皮条纹
+  for (var i = 0; i < 10; i++) {
+    ctx.fillStyle = i % 2 ? '#2f8348' : '#2a7a41';
+    ctx.fillRect(i * W / 10, 0, W / 10, H);
+  }
+  // 球场线
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(14, 14, W - 28, H - 28);
+  ctx.beginPath(); ctx.moveTo(W / 2, 14); ctx.lineTo(W / 2, H - 14); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 86, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 5, 0, Math.PI * 2); ctx.fill();
+  // 禁区
+  ctx.strokeRect(14, H / 2 - 150, 130, 300);
+  ctx.strokeRect(W - 144, H / 2 - 150, 130, 300);
+  ctx.strokeRect(14, H / 2 - GOAL_HALF - 34, 52, (GOAL_HALF + 34) * 2);
+  ctx.strokeRect(W - 66, H / 2 - GOAL_HALF - 34, 52, (GOAL_HALF + 34) * 2);
+  // 球门
+  ctx.fillStyle = '#15181c';
+  ctx.fillRect(0, H / 2 - GOAL_HALF, 16, GOAL_HALF * 2);
+  ctx.fillRect(W - 16, H / 2 - GOAL_HALF, 16, GOAL_HALF * 2);
+  ctx.fillStyle = '#ffd93b';
+  [[8, H / 2 - GOAL_HALF], [8, H / 2 + GOAL_HALF], [W - 8, H / 2 - GOAL_HALF], [W - 8, H / 2 + GOAL_HALF]]
+    .forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, Math.PI * 2); ctx.fill(); });
+  // 球杆（按 x 顺序画，交错感）
+  var all = state.rods.left.concat(state.rods.right).sort(function (a, b2) { return a.x - b2.x; });
+  all.forEach(function (rod) {
+    var grad = ctx.createLinearGradient(rod.x - 4, 0, rod.x + 4, 0);
+    grad.addColorStop(0, '#8a939c'); grad.addColorStop(0.5, '#e8edf1'); grad.addColorStop(1, '#8a939c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(rod.x - 3.5, -10, 7, H + 20);
+    // 把手（红队在下、蓝队在上，模拟对坐）
+    ctx.fillStyle = '#1c1f24';
+    var hy = rod.side === 'left' ? H - 6 : -22;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rod.x - 8, hy, 16, 28, 6); else ctx.rect(rod.x - 8, hy, 16, 28);
+    ctx.fill();
+  });
+  // 小人
+  all.forEach(function (rod) {
+    rodMenY(rod).forEach(function (y) { drawMan(rod.x, y, rod.side, rod.swing); });
+  });
+  // 球
+  var b = state.ball;
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(b.x + 3, b.y + 9, BALL_R * 0.9, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  [[0, 0], [-7, -5], [7, -5], [-7, 6], [7, 6]].forEach(function (o) {
+    ctx.beginPath(); ctx.arc(b.x + o[0], b.y + o[1], 2.6, 0, Math.PI * 2); ctx.fill();
+  });
+  // 暂停/结束遮罩
+  if (state.phase === 'paused' || state.phase === 'over' || state.phase === 'menu') {
+    ctx.fillStyle = 'rgba(10,18,24,.45)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 44px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    var txt = state.phase === 'paused' ? '⏸ 已暂停'
+      : state.phase === 'over' ? (state.winner === 'left' ? '🔴 红队获胜！' : '🔵 蓝队获胜！')
+      : '⚽ 桌上足球';
+    ctx.fillText(txt, W / 2, H / 2 - 6);
+    ctx.font = '400 22px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillStyle = '#cfe3ef';
+    ctx.fillText(state.phase === 'menu' ? '点下方「开始比赛」开球' : '比分 ' + state.score.left + ' : ' + state.score.right, W / 2, H / 2 + 38);
+  }
+}
+
+/* ---------- 主循环：固定物理步长 + rAF 渲染 ---------- */
+var lastT = performance.now(), acc = 0;
+var STEP = 1 / 120;
+function loop(now) {
+  requestAnimationFrame(loop);
+  var dt = Math.min(0.1, (now - lastT) / 1000);
+  lastT = now;
+  if (state.phase === 'playing' || state.phase === 'goal') {
+    acc += dt;
+    var n = 0;
+    while (acc >= STEP && n < 24) { stepPhysics(STEP); acc -= STEP; n++; }
+    if (n >= 24) acc = 0;
+  }
+  render();
+}
+
+/* ---------- 设置与按钮 ---------- */
+function readSettings() {
+  state.mode = document.getElementById('selMode').value;
+  state.difficulty = document.getElementById('selDiff').value;
+  state.targetScore = parseInt(document.getElementById('selTarget').value, 10);
+  state.formation.left = {
+    def: parseInt(document.getElementById('selLDef').value, 10),
+    mid: parseInt(document.getElementById('selLMid').value, 10),
+    fwd: parseInt(document.getElementById('selLFwd').value, 10)
+  };
+  state.formation.right = {
+    def: parseInt(document.getElementById('selRDef').value, 10),
+    mid: parseInt(document.getElementById('selRMid').value, 10),
+    fwd: parseInt(document.getElementById('selRFwd').value, 10)
+  };
+  applyMode();
+}
+function applyMode() {
+  // 脚本接管的侧别不被模式覆盖
+  if (state.control.left !== 'script')
+    state.control.left = state.mode === 'demo' ? 'cpu' : 'human';
+  if (state.control.right !== 'script')
+    state.control.right = state.mode === 'pvp' ? 'human' : 'cpu';
+  document.getElementById('labelLeft').textContent =
+    state.control.left === 'script' ? '脚本' : state.control.left === 'cpu' ? '电脑' : '你';
+  document.getElementById('labelRight').textContent =
+    state.control.right === 'script' ? '脚本' : state.control.right === 'cpu' ? '电脑' :
+    state.mode === 'pvp' ? '玩家2' : '你';
+  document.getElementById('kickRight').style.opacity =
+    state.control.right === 'human' ? '1' : '.35';
+  document.getElementById('kickLeft').style.opacity =
+    state.control.left === 'human' ? '1' : '.35';
+}
+function startMatch() {
+  readSettings();
+  rebuildAllRods();
+  state.score.left = 0; state.score.right = 0;
+  state.winner = null;
+  updateScore();
+  state.phase = 'playing';
+  serve(Math.random() < 0.5 ? 'left' : 'right');
+  setMsg('比赛进行中，先到 ' + state.targetScore + ' 分获胜');
+  document.getElementById('btnStart').textContent = '重新开始';
+  document.getElementById('btnPause').textContent = '暂停';
+}
+document.getElementById('btnStart').addEventListener('click', startMatch);
+document.getElementById('btnReset').addEventListener('click', startMatch);
+document.getElementById('btnPause').addEventListener('click', function () {
+  if (state.phase === 'playing') { state.phase = 'paused'; this.textContent = '继续'; setMsg('已暂停'); }
+  else if (state.phase === 'paused') { state.phase = 'playing'; this.textContent = '暂停'; setMsg('比赛进行中'); }
+});
+document.getElementById('btnServe').addEventListener('click', function () {
+  if (state.phase === 'playing' || state.phase === 'paused') {
+    state.phase = 'playing';
+    serve(Math.random() < 0.5 ? 'left' : 'right');
+    setMsg('重新发球');
+  }
+});
+['selMode', 'selDiff', 'selTarget'].forEach(function (id) {
+  document.getElementById(id).addEventListener('change', readSettings);
+});
+['selLDef', 'selLMid', 'selLFwd', 'selRDef', 'selRMid', 'selRFwd'].forEach(function (id) {
+  document.getElementById(id).addEventListener('change', function () {
+    readSettings();
+    rebuildAllRods();   // 阵型立即生效，比分保留
+  });
+});
+
+/* ---------- AI 编程接口 ---------- */
+function findRod(side, rodRef) {
+  var rods = state.rods[side];
+  if (!rods) return null;
+  if (typeof rodRef === 'string') {
+    for (var i = 0; i < rods.length; i++) if (rods[i].role === rodRef) return rods[i];
+    return null;
+  }
+  return rods[rodRef] || null;
+}
+var FoosballAPI = {
+  version: '1.0.0',
+  getState: function () {
+    function dump(side) {
+      return state.rods[side].map(function (rod) {
+        return {
+          index: rod.index, role: rod.role, x: rod.x,
+          offset: Math.round(rod.offset), men: rodMenY(rod).map(Math.round)
+        };
+      });
+    }
+    return {
+      phase: state.phase, mode: state.mode, difficulty: state.difficulty,
+      targetScore: state.targetScore,
+      score: { left: state.score.left, right: state.score.right },
+      ball: { x: Math.round(state.ball.x), y: Math.round(state.ball.y),
+              vx: Math.round(state.ball.vx), vy: Math.round(state.ball.vy) },
+      field: { width: W, height: H, goalHalf: GOAL_HALF },
+      control: { left: state.control.left, right: state.control.right },
+      rods: { left: dump('left'), right: dump('right') }
+    };
+  },
+  setRod: function (side, rodRef, position, kick) {
+    var rod = findRod(side, rodRef);
+    if (!rod) return false;
+    var p = Math.max(-1, Math.min(1, position));
+    var target = p < 0 ? rod.lo * -p : rod.hi * p;   // -1..1 映射到该杆行程
+    rod.vel = (target - rod.offset) * 8;
+    rod.offset = target;
+    clampRod(rod);
+    if (kick) kickRod(rod);
+    return true;
+  },
+  moveRod: function (side, rodRef, dy) {
+    var rod = findRod(side, rodRef);
+    if (!rod) return false;
+    rod.offset += dy; rod.vel = dy * 8; clampRod(rod);
+    return true;
+  },
+  kick: function (side, rodRef) {
+    if (rodRef === undefined) { kickSide(side); return true; }
+    var rod = findRod(side, rodRef);
+    if (!rod) return false;
+    kickRod(rod);
+    return true;
+  },
+  registerController: function (side, fn) {
+    if (side !== 'left' && side !== 'right') return false;
+    controllers[side] = fn;
+    state.control[side] = 'script';
+    applyMode();
+    return true;
+  },
+  unregisterController: function (side) {
+    controllers[side] = null;
+    if (state.control[side] === 'script') state.control[side] = 'cpu';
+    applyMode();
+  },
+  onGoal: function (cb) { if (typeof cb === 'function') goalCallbacks.push(cb); },
+  start: function () { startMatch(); },
+  pause: function () { if (state.phase === 'playing') state.phase = 'paused'; },
+  resume: function () { if (state.phase === 'paused') state.phase = 'playing'; },
+  reset: function () { startMatch(); },
+  setDifficulty: function (d) {
+    if (DIFFS[d]) { state.difficulty = d; document.getElementById('selDiff').value = d; }
+  },
+  setFormation: function (side, f) {
+    if (!state.formation[side] || !f) return false;
+    ['def', 'mid', 'fwd'].forEach(function (k) {
+      if (f[k]) state.formation[side][k] = Math.max(1, Math.min(6, f[k] | 0));
+    });
+    rebuildAllRods();
+    return true;
+  }
+};
+window.FoosballAPI = FoosballAPI;
+
+/* ---------- 初始化（含 URL 参数 ?ai=） ---------- */
+(function init() {
+  var params = new URLSearchParams(location.search);
+  var ai = (params.get('ai') || '').toLowerCase();
+  if (ai === 'demo') {
+    document.getElementById('selMode').value = 'demo';
+  } else if (ai === '1' || ai === 'right' || ai === 'blue') {
+    state.control.right = 'script';
+  } else if (ai === 'left' || ai === 'red') {
+    state.control.left = 'script';
+  } else if (ai === 'both') {
+    state.control.left = 'script';
+    state.control.right = 'script';
+  }
+  readSettings();
+  rebuildAllRods();
+  updateScore();
+  fitCanvas();
+  requestAnimationFrame(loop);
+  if (ai && ai !== 'demo') {
+    setMsg('脚本接管模式：用 FoosballAPI.registerController 写你的 AI，点「开始比赛」开球');
+  }
+})();
+</script>
+</body>
+</html>
